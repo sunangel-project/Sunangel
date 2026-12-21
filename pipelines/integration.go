@@ -11,7 +11,7 @@ func (m *Sunangel) LocalManualTesting(
 	ctx context.Context,
 	// +defaultPath="/"
 	source *dagger.Directory,
-) (*dagger.Container, error) {
+) (*dagger.Service, error) {
 	envFile := source.File(".env")
 
 	natsService := dag.Container().
@@ -46,12 +46,12 @@ func (m *Sunangel) LocalManualTesting(
 		return nil, err
 	}
 
-	return buildRustImageIntegration(
-		source,
-		"api",
-		natsService,
-		envFile,
-	).WithExposedPort(6660), nil
+	apiContainer, err := buildApiService(source, natsService, envFile).Start(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return apiContainer, nil
 }
 
 func buildSpotFinderService(
@@ -78,6 +78,21 @@ func buildSkyServiceService(
 		natsService,
 		envFile,
 	).AsService()
+}
+
+func buildApiService(
+	source *dagger.Directory,
+	natsService *dagger.Service,
+	envFile *dagger.File,
+) *dagger.Service {
+	return buildRustImageIntegration(
+		source,
+		"api",
+		natsService,
+		envFile,
+	).
+		WithExposedPort(6660).
+		AsService()
 }
 
 func buildRustImageIntegration(
