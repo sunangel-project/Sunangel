@@ -30,7 +30,7 @@
         "@types/geodesy": "2.4.0",
         "@types/node": "26.6.12",
         "@types/uuid": "11.0.0",
-        "@vitejs/plugin-vue": "6.1.1",
+        "@vitejs/plugin-vue": "6.1.2",
         "@vue/tsconfig": "0.9.1",
         "@tailwindcss/vite": "4.3.5",
         "tailwindcss": "4.3.5",
