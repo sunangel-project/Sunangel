@@ -11,7 +11,7 @@ const (
 	GoVersion       = "1.27"
 	GolangCiVersion = "2.16"
 	BunVersion      = "1.5"
-	GitPagesVersion = "1.10.2"
+	GitPagesVersion = "1.13.2"
 
 	AlpineVersion = "3.25"
 
