@@ -16,6 +16,10 @@ import { ref, type PropType } from 'vue';
 import { project } from '../../projection'
 import { type Spot } from '../../state'
 
+import { OlFeature } from "vue3-openlayers/map";
+import { OlGeomPoint } from "vue3-openlayers/geometries";
+import { OlStyle, OlStyleCircle, OlStyleFill, OlStyleText } from "vue3-openlayers/styles";
+
 const radius = ref(10);
 
 const props = defineProps({
