@@ -19,7 +19,9 @@ import { ModalsContainer, useModal } from "vue-final-modal";
 import SearchButton from "./components/SearchButton.vue";
 import SpotList from "./components/Results/SpotList.vue";
 import VersionInfo from "./components/VersionInfo.vue";
-import Map from "./components/Map.vue";
+import { defineAsyncComponent } from 'vue';
+
+const Map = defineAsyncComponent(() => import("./components/Map.vue"));
 
 import { setupGraphQLClient, fetchBackendVersions } from "./graphql";
 import { setupSpotsSubscription } from "./searching";
