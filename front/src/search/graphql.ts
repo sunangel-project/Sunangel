@@ -56,6 +56,7 @@ export function setupGraphQLClient(): void {
 
     const wsClient = createWSClient({
         url: `${protocol}://${apiHost}:${port}/subscriptions`,
+        keepAlive: 5_000,
     });
 
     const subExchange = subscriptionExchange({
