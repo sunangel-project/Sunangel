@@ -48,10 +48,11 @@ function handleGraphQLError(error: CombinedError) {
         console.log(`received network error: ${error.networkError}`);
         connection.connected = false;
         displayConnectionError();
+
         return;
     }
 
-    if (error.graphQLErrors) {
+    if (error.graphQLErrors && spots.loading) {
         console.log(error.graphQLErrors);
         spots.loading = false;
         displayIntenalServerError(error.graphQLErrors);
