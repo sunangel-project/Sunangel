@@ -1,7 +1,7 @@
 import { createApp, type Plugin } from "vue";
 import { createRouter, createWebHashHistory } from "vue-router";
 
-import OpenLayersMap from "vue3-openlayers";
+import "ol/ol.css";
 
 import "vue-final-modal/style.css";
 
@@ -28,6 +28,5 @@ const router = createRouter({
 
 const app = createApp(App);
 app.use(router);
-app.use(OpenLayersMap as Plugin);
 app.use(createVfm() as Plugin);
 app.mount("#app");

@@ -5,7 +5,7 @@
       @change:resolution="resolutionChanged" :projection="projection" />
 
     <ol-tile-layer>
-      <ol-source-osm />
+      <ol-source-o-s-m />
     </ol-tile-layer>
 
     <ol-vector-layer :key="vectorLayerKey">
@@ -21,6 +21,10 @@ import type MapBrowserEvent from "ol/MapBrowserEvent";
 import type { FeatureLike } from "ol/Feature";
 
 import SpotPoint from "./mapElements/SpotPoint.vue";
+
+import { OlMap, OlView } from "vue3-openlayers/map";
+import { OlTileLayer, OlVectorLayer } from "vue3-openlayers/layers";
+import { OlSourceOSM, OlSourceVector } from "vue3-openlayers/sources";
 
 import {
   mapState,
@@ -49,7 +53,7 @@ onMounted(() => {
 /*
 Not using the built-in selection mechanism as it does not provide the desired behavior
 */
-function handleClick(event: MapBrowserEvent<PointerEvent>) {
+function handleClick(event: MapBrowserEvent<any>) {
   event.map.forEachFeatureAtPixel(event.pixel, featureSelected);
   vectorLayerKey.value++;
 }

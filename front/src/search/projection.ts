@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import proj4 from "proj4";
+import { fromLonLat, toLonLat } from "ol/proj";
 
 export interface Coordinates {
     lat: number,
@@ -7,18 +7,14 @@ export interface Coordinates {
 }
 
 const projectionIdentifier = "EPSG:3857";
-
 export const projection = ref(projectionIdentifier);
 
 export function project(coordinates: Coordinates): number[] {
-    return proj4(
-        projectionIdentifier,
-        [coordinates.lon, coordinates.lat],
-    );
+    return fromLonLat([coordinates.lon, coordinates.lat]);
 }
 
 export function invertProject(input: number[]): Coordinates {
-    let out = proj4(projectionIdentifier, "WGS84", input);
+    let out = toLonLat(input);
     return {
         lat: out[1]!,
         lon: out[0]!,
