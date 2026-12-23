@@ -1,3 +1,5 @@
+use std::{env, time::Duration};
+
 use anyhow::{Context, anyhow};
 use log::{debug, warn};
 use reqwest::{RequestBuilder, StatusCode};
@@ -14,9 +16,23 @@ pub enum OverpassProvider {
     OverpassCH { key: String },
 }
 
+fn get_api_key() -> anyhow::Result<String> {
+    env::var("OVERPASS_API_KEY").context("could not get overpass API key")
+}
+
 impl OverpassProvider {
-    pub fn new() -> Self {
-        OverpassProvider::FOSSGIS
+    pub fn new() -> anyhow::Result<Self> {
+        let identifier = env::var("OVERPASS_PROVIDER").unwrap_or_else(|_| String::from("FOSSGIS"));
+
+        Ok(match identifier.as_str() {
+            "FOSSGIS" => Self::FOSSGIS,
+            "Kumi" => Self::Kumi,
+            "OverpassCH" => {
+                let key = get_api_key()?;
+                Self::OverpassCH { key }
+            }
+            unknown => return Err(anyhow!("unknown overpass provider: {unknown}")),
+        })
     }
 
     fn url(&self) -> String {

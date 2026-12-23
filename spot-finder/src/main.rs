@@ -1,6 +1,6 @@
 use std::str::{self, FromStr};
 
-use anyhow::{Error, anyhow};
+use anyhow::{Context as _, Error, anyhow};
 use async_nats::jetstream::{Context, Message};
 use dotenv::dotenv;
 use log::info;
@@ -51,7 +51,7 @@ pub async fn main() -> Result<(), Error> {
 
     let messages = messages_common::queue_subscribe(&jetstream, IN_STREAM, GROUP).await;
 
-    let overpass_provider = OverpassProvider::new();
+    let overpass_provider = OverpassProvider::new().context("could not build overpass provider")?;
 
     info!("Listening to NATS for messages in queue '{IN_STREAM}'");
 
