@@ -3,8 +3,9 @@ pub mod location;
 
 use std::io::Cursor;
 
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 use location::Location;
+use log::{debug, warn};
 use osm_xml::{Node, OSM};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -30,12 +31,25 @@ async fn get_osm_data(
         .post(OVERPASS_URL)
         .body(body)
         .header("Referer", "sunn.cloudsftp.de");
-    let response = request.send().await?;
 
-    if response.status() == StatusCode::OK {
-        Ok(response.text().await?)
+    let response = request
+        .send()
+        .await
+        .context("problem sending overpass request")?;
+
+    let status = response.status();
+
+    if status == StatusCode::OK {
+        let body = response.text().await?;
+        debug!("overpass response (200): {}", body);
+        Ok(body)
     } else {
-        Err(anyhow!("overpass returned {}", response.status()))
+        warn!(
+            "overpass response ({}): {:?}",
+            status,
+            response.text().await.unwrap_or(String::from("empty body")),
+        );
+        Err(anyhow!("overpass returned {}", status))
     }
 }
 
