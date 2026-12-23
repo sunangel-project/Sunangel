@@ -82,7 +82,7 @@ async fn handle_message(
 
     let in_message: InMessage = serde_json::from_str(payload)?;
     let query = in_message.search_query;
-    info!("Extraxted query {query:?}");
+    info!("Extracted query {query:?}");
 
     let spots = if search_area_short_enough(
         query.lower_left,

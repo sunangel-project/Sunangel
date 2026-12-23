@@ -1,15 +1,15 @@
 use std::{env, time::Duration};
 
 use anyhow::{Context, anyhow};
-use log::{debug, warn};
+use log::warn;
 use reqwest::{RequestBuilder, StatusCode};
 
 use crate::location::Location;
 
-const API_URL: &str = "sunn.cloudsftp.de";
+const WEBSITE_URL: &str = "sunn.cloudsftp.de";
 const EMAIL: &str = "me@cloudsftp.de";
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum OverpassProvider {
     FOSSGIS,
     Kumi,
@@ -37,12 +37,12 @@ impl OverpassProvider {
 
     fn url(&self) -> String {
         let base = match self {
-            OverpassProvider::FOSSGIS => "https://overpass-api.de/api".to_owned(),
-            OverpassProvider::Kumi => "https://overpass.private.coffee/api".to_owned(),
-            OverpassProvider::OverpassCH { key } => format!("https://api.overpass.ch/v1/{key}"),
+            OverpassProvider::FOSSGIS => "https://overpass-api.de/api/interpreter",
+            OverpassProvider::Kumi => "https://overpass.private.coffee/api/interpreter",
+            OverpassProvider::OverpassCH { .. } => "https://api.overpass.ch/v1/interpreter",
         };
 
-        base + "/interpreter"
+        String::from(base)
     }
 
     fn build_request(&self, lower_left: &Location, upper_right: &Location) -> RequestBuilder {
@@ -59,11 +59,19 @@ impl OverpassProvider {
         );
 
         let request = client.post(self.url()).body(body);
-        match self {
+        let request = match self {
             OverpassProvider::FOSSGIS | OverpassProvider::OverpassCH { .. } => {
-                request.header("Referer", API_URL)
+                request.header("Referer", WEBSITE_URL)
             }
-            OverpassProvider::Kumi => request.header("User-Agent", format!("{API_URL} ({EMAIL})")),
+            OverpassProvider::Kumi => {
+                request.header("User-Agent", format!("{WEBSITE_URL} ({EMAIL})"))
+            }
+        };
+        match self {
+            OverpassProvider::OverpassCH { key } => {
+                request.header("Authorization", format!("Bearer {key}"))
+            }
+            _ => request,
         }
     }
 
