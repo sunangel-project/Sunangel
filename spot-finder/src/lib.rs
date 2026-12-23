@@ -1,57 +1,13 @@
 mod direction;
 pub mod location;
+pub mod overpass;
 
 use std::io::Cursor;
 
-use anyhow::{Context, anyhow};
 use location::Location;
-use log::{debug, warn};
 use osm_xml::{Node, OSM};
-use reqwest::StatusCode;
+use overpass::OverpassProvider;
 use serde::{Deserialize, Serialize};
-
-const OVERPASS_URL: &str = "https://overpass-api.de/api/interpreter";
-
-async fn get_osm_data(
-    lower_left: Location,
-    upper_right: Location,
-) -> Result<String, anyhow::Error> {
-    let body = format!(
-        "nwr({},{},{},{})->.all;
-        (
-            node.all[amenity=bench];
-            node.all[bench=yes];
-        );
-        out meta;",
-        lower_left.lat, lower_left.lon, upper_right.lat, upper_right.lon,
-    );
-
-    let client = reqwest::Client::new();
-    let request = client
-        .post(OVERPASS_URL)
-        .body(body)
-        .header("Referer", "sunn.cloudsftp.de");
-
-    let response = request
-        .send()
-        .await
-        .context("problem sending overpass request")?;
-
-    let status = response.status();
-
-    if status == StatusCode::OK {
-        let body = response.text().await?;
-        debug!("overpass response (200): {}", body);
-        Ok(body)
-    } else {
-        warn!(
-            "overpass response ({}): {:?}",
-            status,
-            response.text().await.unwrap_or(String::from("empty body")),
-        );
-        Err(anyhow!("overpass returned {}", status))
-    }
-}
 
 // Spot
 #[derive(Debug, Serialize, Deserialize)]
@@ -96,10 +52,13 @@ pub fn search_area_short_enough(
 }
 
 pub async fn find_spots(
-    lower_left: Location,
-    upper_right: Location,
+    overpass_provider: &OverpassProvider,
+    lower_left: &Location,
+    upper_right: &Location,
 ) -> Result<Vec<Spot>, anyhow::Error> {
-    let osm_data = get_osm_data(lower_left, upper_right).await?;
+    let osm_data = overpass_provider
+        .fetch_benches(lower_left, upper_right)
+        .await?;
     let osm = OSM::parse(Cursor::new(osm_data))?;
 
     let mut spots: Vec<Spot> = osm
@@ -113,7 +72,7 @@ pub async fn find_spots(
         })
         .collect();
 
-    let center = Location::center(&lower_left, &upper_right);
+    let center = Location::center(lower_left, upper_right);
     // f64 does not implement Ord :( sort_by_key not possible
     spots.sort_by(|a, b| {
         a.loc

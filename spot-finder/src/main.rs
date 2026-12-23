@@ -1,15 +1,16 @@
 use std::str::{self, FromStr};
 
-use anyhow::{anyhow, Error};
+use anyhow::{Error, anyhow};
 use async_nats::jetstream::{Context, Message};
 use dotenv::dotenv;
 use log::info;
 use messages_common::handle_messages;
 use serde::{Deserialize, Serialize};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use spot_finder::location::Location;
-use spot_finder::{find_spots, search_area_short_enough, Spot};
+use spot_finder::overpass::OverpassProvider;
+use spot_finder::{Spot, find_spots, search_area_short_enough};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct InMessage {
@@ -50,6 +51,8 @@ pub async fn main() -> Result<(), Error> {
 
     let messages = messages_common::queue_subscribe(&jetstream, IN_STREAM, GROUP).await;
 
+    let overpass_provider = OverpassProvider::new();
+
     info!("Listening to NATS for messages in queue '{IN_STREAM}'");
 
     handle_messages(
@@ -58,7 +61,8 @@ pub async fn main() -> Result<(), Error> {
         messages,
         Box::new(move |message| {
             let jetstream = jetstream.clone();
-            Box::pin(async move { handle_message(&jetstream, message).await })
+            let overpass_provider = overpass_provider.clone();
+            Box::pin(async move { handle_message(&jetstream, &overpass_provider, message).await })
         }),
     )
     .await;
@@ -69,7 +73,11 @@ pub async fn main() -> Result<(), Error> {
 const UPPER_SEARCH_AREA_DIAGONAL_LIMIT: u32 = 10_000;
 
 // Event Loop
-async fn handle_message(jetstream: &Context, message: Message) -> Result<(), async_nats::Error> {
+async fn handle_message(
+    jetstream: &Context,
+    overpass_provider: &OverpassProvider,
+    message: Message,
+) -> Result<(), async_nats::Error> {
     let payload = str::from_utf8(&message.payload)?;
 
     let in_message: InMessage = serde_json::from_str(payload)?;
@@ -81,7 +89,7 @@ async fn handle_message(jetstream: &Context, message: Message) -> Result<(), asy
         query.upper_right,
         UPPER_SEARCH_AREA_DIAGONAL_LIMIT,
     ) {
-        find_spots(query.lower_left, query.upper_right).await
+        find_spots(overpass_provider, &query.lower_left, &query.upper_right).await
     } else {
         // _ = message.ack().await; // Ignore result, next error is more important
         // moved ack to main fun
