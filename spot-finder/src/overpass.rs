@@ -2,7 +2,7 @@ use std::{env, time::Duration};
 
 use anyhow::{Context, anyhow};
 use log::warn;
-use reqwest::{RequestBuilder, StatusCode};
+use reqwest::{Client, RequestBuilder, StatusCode};
 
 use crate::location::Location;
 
@@ -10,7 +10,13 @@ const WEBSITE_URL: &str = "sunn.cloudsftp.de";
 const EMAIL: &str = "me@cloudsftp.de";
 
 #[derive(Clone)]
-pub enum OverpassProvider {
+pub struct OverpassProvider {
+    client: Client,
+    kind: ProviderKind,
+}
+
+#[derive(Clone)]
+pub enum ProviderKind {
     FOSSGIS,
     Kumi,
     OverpassCH { key: String },
@@ -20,8 +26,8 @@ fn get_api_key() -> anyhow::Result<String> {
     env::var("OVERPASS_API_KEY").context("could not get overpass API key")
 }
 
-impl OverpassProvider {
-    pub fn new() -> anyhow::Result<Self> {
+impl ProviderKind {
+    fn new() -> anyhow::Result<Self> {
         let identifier = env::var("OVERPASS_PROVIDER").unwrap_or_else(|_| String::from("FOSSGIS"));
 
         Ok(match identifier.as_str() {
@@ -37,17 +43,27 @@ impl OverpassProvider {
 
     fn url(&self) -> String {
         let base = match self {
-            OverpassProvider::FOSSGIS => "https://overpass-api.de/api/interpreter",
-            OverpassProvider::Kumi => "https://overpass.private.coffee/api/interpreter",
-            OverpassProvider::OverpassCH { .. } => "https://api.overpass.ch/v1/interpreter",
+            Self::FOSSGIS => "https://overpass-api.de/api/interpreter",
+            Self::Kumi => "https://overpass.private.coffee/api/interpreter",
+            Self::OverpassCH { .. } => "https://api.overpass.ch/v1/interpreter",
         };
 
         String::from(base)
     }
+}
+
+impl OverpassProvider {
+    pub fn new() -> anyhow::Result<Self> {
+        Ok(Self {
+            client: Client::builder()
+                .timeout(Duration::from_secs(5))
+                .build()
+                .context("could not build client")?,
+            kind: ProviderKind::new().context("could not get overpass provider kind")?,
+        })
+    }
 
     fn build_request(&self, lower_left: &Location, upper_right: &Location) -> RequestBuilder {
-        let client = reqwest::Client::new(); // TODO: build this client once?
-
         let body = format!(
             "nwr({},{},{},{})->.all;
         (
@@ -58,17 +74,15 @@ impl OverpassProvider {
             lower_left.lat, lower_left.lon, upper_right.lat, upper_right.lon,
         );
 
-        let request = client.post(self.url()).body(body);
-        let request = match self {
-            OverpassProvider::FOSSGIS | OverpassProvider::OverpassCH { .. } => {
+        let request = self.client.post(self.kind.url()).body(body);
+        let request = match self.kind {
+            ProviderKind::FOSSGIS | ProviderKind::OverpassCH { .. } => {
                 request.header("Referer", WEBSITE_URL)
             }
-            OverpassProvider::Kumi => {
-                request.header("User-Agent", format!("{WEBSITE_URL} ({EMAIL})"))
-            }
+            ProviderKind::Kumi => request.header("User-Agent", format!("{WEBSITE_URL} ({EMAIL})")),
         };
-        match self {
-            OverpassProvider::OverpassCH { key } => {
+        match self.kind {
+            ProviderKind::OverpassCH { ref key } => {
                 request.header("Authorization", format!("Bearer {key}"))
             }
             _ => request,
