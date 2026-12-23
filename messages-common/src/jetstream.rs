@@ -1,6 +1,6 @@
 use std::{env, error::Error, pin::Pin};
 
-use async_nats::jetstream::{self, consumer::pull::MessagesError, kv::Store, Context};
+use async_nats::jetstream::{self, Context, consumer::pull::MessagesError, kv::Store};
 use futures_util::Stream;
 use log::debug;
 

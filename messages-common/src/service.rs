@@ -1,29 +1,22 @@
-use std::pin::Pin;
-
 use async_nats::{
     Error,
     jetstream::{Context, Message},
 };
 use bytes::Bytes;
-use futures_util::{Future, StreamExt};
+use futures_util::StreamExt;
 use log::{error, info};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::{MessageStream, try_get_request_id};
 
-// TODO: replace with async closures as soon as they are stable
-// also why does it have to be FnMut...
-pub type HandleMessageFun<'a> =
-    Box<dyn FnMut(Message) -> Pin<Box<dyn Future<Output = Result<(), Error>> + 'a>> + 'a>;
-
 const ERR_STREAM: &str = "ERRORS";
 
-pub async fn handle_messages<'a>(
-    jetstream: &'a Context,
+pub async fn handle_messages(
+    jetstream: &Context,
     group: &str,
     mut messages: MessageStream,
-    mut handle_message: HandleMessageFun<'a>,
+    mut handle_message: impl AsyncFnMut(Message) -> Result<(), Error>,
 ) {
     // TODO: return to concurrently processing
     while let Some(message) = messages.next().await {

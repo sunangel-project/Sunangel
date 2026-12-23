@@ -59,11 +59,7 @@ pub async fn main() -> Result<(), Error> {
         &(jetstream.clone()),
         GROUP,
         messages,
-        Box::new(move |message| {
-            let jetstream = jetstream.clone();
-            let overpass_provider = overpass_provider.clone();
-            Box::pin(async move { handle_message(&jetstream, &overpass_provider, message).await })
-        }),
+        async move |message| handle_message(&jetstream, &overpass_provider, message).await,
     )
     .await;
 
