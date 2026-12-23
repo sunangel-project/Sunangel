@@ -91,10 +91,6 @@ async fn handle_message(
     ) {
         find_spots(overpass_provider, &query.lower_left, &query.upper_right).await
     } else {
-        // _ = message.ack().await; // Ignore result, next error is more important
-        // moved ack to main fun
-        // TODO: work out concept for recoverable vs non-retryable errors (ack vs nack)
-
         Err(anyhow!(
             "search area too big, diagonal was larger than {} meters",
             UPPER_SEARCH_AREA_DIAGONAL_LIMIT

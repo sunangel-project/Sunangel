@@ -3,6 +3,10 @@ use std::{env, time::Duration};
 use anyhow::{Context, anyhow};
 use log::warn;
 use reqwest::{Client, RequestBuilder, StatusCode};
+use tokio_retry::{
+    RetryIf,
+    strategy::{ExponentialBackoff, jitter},
+};
 
 use crate::location::Location;
 
@@ -42,13 +46,11 @@ impl ProviderKind {
     }
 
     fn url(&self) -> String {
-        let base = match self {
+        String::from(match self {
             Self::FOSSGIS => "https://overpass-api.de/api/interpreter",
             Self::Kumi => "https://overpass.private.coffee/api/interpreter",
             Self::OverpassCH { .. } => "https://api.overpass.ch/v1/interpreter",
-        };
-
-        String::from(base)
+        })
     }
 }
 
@@ -56,7 +58,8 @@ impl OverpassProvider {
     pub fn new() -> anyhow::Result<Self> {
         Ok(Self {
             client: Client::builder()
-                .timeout(Duration::from_secs(5))
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(200))
                 .build()
                 .context("could not build client")?,
             kind: ProviderKind::new().context("could not get overpass provider kind")?,
@@ -93,29 +96,95 @@ impl OverpassProvider {
         &self,
         lower_left: &Location,
         upper_right: &Location,
-    ) -> Result<String, anyhow::Error> {
-        let request = self.build_request(lower_left, upper_right);
+    ) -> anyhow::Result<String> {
+        RetryIf::start(
+            retry_strategy(),
+            || async {
+                self.fetch_benches_once(lower_left, upper_right)
+                    .await
+                    .inspect_err(|err| warn!("overpass attempt failed: {err}"))
+            },
+            |err: &FetchError| err.is_transient(),
+        )
+        .await
+        .map_err(|err| anyhow!("overpass failed: {}", err.short_description()))
+    }
 
-        let response = request
-            .send()
-            .await
-            .context("problem sending overpass request")?;
+    async fn fetch_benches_once(
+        &self,
+        lower_left: &Location,
+        upper_right: &Location,
+    ) -> Result<String, FetchError> {
+        let request = self.build_request(lower_left, upper_right);
+        let response = request.send().await.map_err(FetchError::from)?;
 
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .context("could not read response text");
+        let body = response.text().await.map_err(FetchError::from)?;
 
         if status == StatusCode::OK {
-            Ok(body?)
+            Ok(body)
         } else {
-            warn!(
-                "overpass response ({}):\n{}",
-                status,
-                body.unwrap_or(String::from("unreadable body")),
-            );
-            Err(anyhow!("overpass returned {}", status))
+            Err(FetchError::HTTPError { status, body })
         }
+    }
+}
+
+fn retry_strategy() -> impl Iterator<Item = Duration> {
+    ExponentialBackoff::from_millis(2)
+        .factor(1_000)
+        .map(jitter)
+        .take(5)
+}
+
+#[derive(thiserror::Error, Debug)]
+#[error(
+    "{} error: {}",
+    if self.is_transient() { "transient" } else { "permanent" },
+    self.error_string(),
+)]
+enum FetchError {
+    HTTPError { status: StatusCode, body: String },
+    ReqwestError(reqwest::Error),
+}
+
+impl FetchError {
+    fn is_transient(&self) -> bool {
+        match self {
+            FetchError::HTTPError { status, .. } => {
+                *status == StatusCode::TOO_MANY_REQUESTS
+                    || *status == StatusCode::REQUEST_TIMEOUT
+                    || status.is_server_error()
+            }
+            FetchError::ReqwestError(error) => {
+                error.is_timeout() || error.is_connect() || error.is_body() || error.is_decode()
+            }
+        }
+    }
+
+    fn error_string(&self) -> String {
+        match self {
+            Self::HTTPError { status, body } => format!(
+                "{} ({})\n{}",
+                status.canonical_reason().unwrap_or("-"),
+                status,
+                body,
+            ),
+            Self::ReqwestError(error) => error.to_string(),
+        }
+    }
+
+    fn short_description(&self) -> String {
+        match self {
+            FetchError::HTTPError { status, .. } => {
+                format!("{} ({})", status.canonical_reason().unwrap_or("-"), status)
+            }
+            FetchError::ReqwestError(error) => error.to_string(),
+        }
+    }
+}
+
+impl From<reqwest::Error> for FetchError {
+    fn from(value: reqwest::Error) -> Self {
+        Self::ReqwestError(value)
     }
 }
