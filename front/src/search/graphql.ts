@@ -7,6 +7,7 @@ import {
     gql,
     useQuery,
     mapExchange,
+    CombinedError,
 } from "@urql/vue";
 import {
     createClient as createWSClient,
@@ -40,6 +41,22 @@ function displayIntenalServerError(errors: GraphQLError[]) {
         message = extensions.reason;
     }
     displayError(message);
+}
+
+function handleGraphQLError(error: CombinedError) {
+    if (error.networkError) {
+        console.log(`received network error: ${error.networkError}`);
+        connection.connected = false;
+        displayConnectionError();
+
+        return;
+    }
+
+    if (error.graphQLErrors && spots.loading) {
+        console.log(error.graphQLErrors);
+        spots.loading = false;
+        displayIntenalServerError(error.graphQLErrors);
+    }
 }
 
 export function setupGraphQLClient(): void {
@@ -79,17 +96,7 @@ export function setupGraphQLClient(): void {
         url: `${httpProtocol}://${apiHost}:${port}/graphql`,
         exchanges: [
             mapExchange({
-                onError: (error) => {
-                    if (error.networkError) {
-                        console.log(error.networkError);
-                        connection.connected = false;
-                        displayConnectionError();
-                    } else if (error.graphQLErrors) {
-                        console.log(error.graphQLErrors);
-                        spots.loading = false;
-                        displayIntenalServerError(error.graphQLErrors);
-                    }
-                },
+                onError: handleGraphQLError,
             }),
             cacheExchange,
             fetchExchange,
