@@ -1,8 +1,8 @@
 use std::pin::Pin;
 
 use async_nats::{
-    jetstream::{Context, Message},
     Error,
+    jetstream::{Context, Message},
 };
 use bytes::Bytes;
 use futures_util::{Future, StreamExt};
@@ -10,7 +10,7 @@ use log::{error, info};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{try_get_request_id, MessageStream};
+use crate::{MessageStream, try_get_request_id};
 
 // TODO: replace with async closures as soon as they are stable
 // also why does it have to be FnMut...
@@ -38,6 +38,11 @@ pub async fn handle_messages<'a>(
                         .await
                         .unwrap_or_else(|err| error!("Could not send error message: {err}"));
                 }
+
+                // TODO:
+                // message
+                // .ack_with(async_nats::jetstream::AckKind::Progress)
+                // while working
 
                 message
                     .ack()

@@ -17,7 +17,9 @@ log = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true }
+tokio-retry = { workspace = true }
 
 osm-xml = { git = "https://codeberg.org/energiesandsuch/osm-xml", tag = "v0.6.1" }
 geoutils = "0.5.1"
