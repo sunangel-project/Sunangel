@@ -14,12 +14,9 @@ async fn main() -> Result<(), Error> {
     let (jetstream, store) = messaging::setup_nats().await;
     let messages = messaging::messages(&jetstream).await;
 
-    handle_messages(
-        &(jetstream.clone()),
-        GROUP,
-        messages,
-        async move |message| handle_message(&jetstream, &message, &store).await,
-    )
+    handle_messages(&(jetstream.clone()), GROUP, messages, async |message| {
+        handle_message(&jetstream, &message, &store).await
+    })
     .await;
 
     Ok(())

@@ -1,8 +1,11 @@
-use std::{env, error::Error, pin::Pin};
+use std::{env, error::Error, pin::Pin, time::Duration};
 
+use anyhow::Context as _;
 use async_nats::jetstream::{self, Context, consumer::pull::MessagesError, kv::Store};
 use futures_util::Stream;
 use log::debug;
+
+pub const DEFAULT_ACK_WAIT: Duration = Duration::from_secs(30);
 
 pub async fn connect_nats() -> async_nats::Client {
     let host = env::var("NATS_HOST").unwrap_or("localhost".to_string());
@@ -56,16 +59,32 @@ async fn try_subscribe(
     }
 
     debug!("Trying to create consumer for {stream_name:?}");
+    let name = group.unwrap_or("sole_consumer");
+    let config = async_nats::jetstream::consumer::pull::Config {
+        name: Some(name.to_owned()),
+        durable_name: group.map(str::to_string),
+        filter_subjects: subjects,
+        ack_wait: DEFAULT_ACK_WAIT,
+        ..Default::default()
+    };
     let consumer = stream
-        .get_or_create_consumer(
-            group.unwrap_or("sole_consumer"),
-            async_nats::jetstream::consumer::pull::Config {
-                durable_name: group.map(str::to_string),
-                filter_subjects: subjects,
-                ..Default::default()
-            },
-        )
-        .await?;
+        .get_or_create_consumer(name, config.clone())
+        .await
+        .with_context(|| {
+            format!(
+                "could not get or create consumer '{}' for stream '{}'",
+                name, stream_name,
+            )
+        })?;
+
+    if config.durable_name.is_some() {
+        stream.update_consumer(config).await.with_context(|| {
+            format!(
+                "could not update consumer '{}' for stream '{}'",
+                name, stream_name,
+            )
+        })?;
+    }
 
     let messages = consumer.messages().await?;
 

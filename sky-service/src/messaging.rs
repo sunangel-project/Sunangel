@@ -1,20 +1,17 @@
-use anyhow::anyhow;
-use async_nats::{
-    jetstream::{kv::Store, Context, Message},
-    Error,
-};
+use anyhow::{Context as _, Error, anyhow};
+use async_nats::jetstream::{Context, Message, kv::Store};
 use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
 use chrono_tz::Tz;
 use log::info;
 use messages_common::MessageStream;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::str;
 use std::str::FromStr;
 
 use crate::{
-    sky::{moon::Moon, sun::Sun},
     Horizon, HorizonEvents, Location,
+    sky::{moon::Moon, sun::Sun},
 };
 
 const IN_STREAM: &str = "HORIZONS";
@@ -101,10 +98,9 @@ pub async fn handle_message(
             format!("{}.{}", OUT_STREAM, decoded_message.request_id),
             build_output(in_value, result)?.to_string().into(),
         )
-        .await?;
+        .await
+        .with_context(|| format!("could not send result to {}", OUT_STREAM))?;
     info!("sent out results");
-
-    message.ack().await?;
 
     Ok(())
 }
