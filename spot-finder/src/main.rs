@@ -55,12 +55,9 @@ pub async fn main() -> Result<(), Error> {
 
     info!("Listening to NATS for messages in queue '{IN_STREAM}'");
 
-    handle_messages(
-        &(jetstream.clone()),
-        GROUP,
-        messages,
-        async move |message| handle_message(&jetstream, &overpass_provider, message).await,
-    )
+    handle_messages(&(jetstream.clone()), GROUP, messages, async |message| {
+        handle_message(&jetstream, &overpass_provider, message).await
+    })
     .await;
 
     Ok(())
@@ -73,7 +70,7 @@ async fn handle_message(
     jetstream: &Context,
     overpass_provider: &OverpassProvider,
     message: Message,
-) -> Result<(), async_nats::Error> {
+) -> Result<(), Error> {
     let payload = str::from_utf8(&message.payload)?;
 
     let in_message: InMessage = serde_json::from_str(payload)?;
@@ -96,7 +93,7 @@ async fn handle_message(
     let total_num = spots.len();
 
     if total_num == 0 {
-        return Err(anyhow!("Could not find any spots in this area").into());
+        return Err(anyhow!("Could not find any spots in this area"));
     }
 
     info!("Found {total_num} spots");
@@ -121,11 +118,11 @@ fn build_output_payload(
     part_num: usize,
     total_num: usize,
     query_value: &Value,
-) -> Result<Value, async_nats::Error> {
+) -> Result<Value, Error> {
     let mut output = query_value.clone();
     let output_obj = output
         .as_object_mut()
-        .ok_or(anyhow!("query was not an object: {query_value:?}"))?;
+        .with_context(|| format!("query was not an object: {:?}", query_value))?;
 
     output_obj.insert("spot".into(), json!(spot));
     output_obj.insert(
