@@ -63,46 +63,47 @@ struct OutEvents {
     moon: Option<HorizonEvents>,
 }
 
-pub async fn handle_message(
+pub fn handle_message_fun(
     jetstream: &Context,
-    message: &Message,
     store: &Store,
-) -> Result<(), Error> {
-    let payload = str::from_utf8(&message.payload)?;
-    let decoded_message: InMessage = serde_json::from_str(payload)?;
+) -> impl AsyncFn(Message) -> Result<(), Error> {
+    async |message| {
+        let payload = str::from_utf8(&message.payload)?;
+        let decoded_message: InMessage = serde_json::from_str(payload)?;
 
-    let horizon = store.get(&decoded_message.horizon).await?.ok_or(anyhow!(
-        "Could not get a byte array for horizon '{}'",
-        decoded_message.horizon
-    ))?;
-    let horizon: Horizon = horizon.try_into()?;
-    info!(
-        "Retreived and decoded horizon '{}'",
-        decoded_message.horizon
-    );
+        let horizon = store.get(&decoded_message.horizon).await?.ok_or(anyhow!(
+            "Could not get a byte array for horizon '{}'",
+            decoded_message.horizon
+        ))?;
+        let horizon: Horizon = horizon.try_into()?;
+        info!(
+            "Retreived and decoded horizon '{}'",
+            decoded_message.horizon
+        );
 
-    let time = get_time(&decoded_message);
-    let sun_events =
-        crate::calculate_rise_and_set(&Sun, &time, &decoded_message.spot.loc, &horizon).ok();
-    let moon_events =
-        crate::calculate_rise_and_set(&Moon, &time, &decoded_message.spot.loc, &horizon).ok();
+        let time = get_time(&decoded_message);
+        let sun_events =
+            crate::calculate_rise_and_set(&Sun, &time, &decoded_message.spot.loc, &horizon).ok();
+        let moon_events =
+            crate::calculate_rise_and_set(&Moon, &time, &decoded_message.spot.loc, &horizon).ok();
 
-    let result = OutEvents {
-        sun: sun_events,
-        moon: moon_events,
-    };
+        let result = OutEvents {
+            sun: sun_events,
+            moon: moon_events,
+        };
 
-    let in_value = Value::from_str(payload)?;
-    jetstream
-        .publish(
-            format!("{}.{}", OUT_STREAM, decoded_message.request_id),
-            build_output(in_value, result)?.to_string().into(),
-        )
-        .await
-        .with_context(|| format!("could not send result to {}", OUT_STREAM))?;
-    info!("sent out results");
+        let in_value = Value::from_str(payload)?;
+        jetstream
+            .publish(
+                format!("{}.{}", OUT_STREAM, decoded_message.request_id),
+                build_output(in_value, result)?.to_string().into(),
+            )
+            .await
+            .with_context(|| format!("could not send result to {}", OUT_STREAM))?;
+        info!("sent out results");
 
-    Ok(())
+        Ok(())
+    }
 }
 
 fn get_time(message: &InMessage) -> NaiveDateTime {
