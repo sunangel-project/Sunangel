@@ -16,11 +16,11 @@ const ERR_STREAM: &str = "ERRORS";
 pub async fn handle_messages(
     jetstream: &Context,
     group: &str,
-    mut messages: MessageStream,
-    mut handle_message: impl AsyncFnMut(Message) -> anyhow::Result<()>,
+    messages: MessageStream,
+    handle_message: impl AsyncFn(Message) -> anyhow::Result<()>,
 ) {
-    // TODO: return to concurrently processing
-    while let Some(message) = messages.next().await {
+    let handle_message = &handle_message;
+    messages.for_each_concurrent(None, |message| async move {
         info!("Received message {message:?}");
 
         match message {
@@ -54,7 +54,7 @@ pub async fn handle_messages(
                     .unwrap_or_else(|err| error!("Could not send out error message: {err}"));
             }
         }
-    }
+    }).await;
 }
 
 async fn process_handle_message_result(
