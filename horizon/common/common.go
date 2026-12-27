@@ -129,7 +129,7 @@ func IsHorizonInCompute(
 	isInComputeEntry, err := coms.KvComp.Get(coms.Ctx, key)
 	if err != nil {
 		logger = logger.WithError(err)
-		if !IsKeyDoesntExistsError(err) {
+		if !IsKeyDoesntExistError(err) {
 			logger.Error("The received error was unexpected (not KeyDoesNotExist)")
 			return false, err
 		}
@@ -140,7 +140,7 @@ func IsHorizonInCompute(
 
 	logger = logger.WithField("entry", isInComputeEntry)
 	logger.Trace("Got entry")
-	isInCompute, err := DecodeIsIncomputeEntry(isInComputeEntry)
+	isInCompute, err := DecodeIsInComputeEntry(isInComputeEntry)
 	if err != nil {
 		logger.WithError(err).Error("Could not decode value")
 		return false, err
@@ -149,20 +149,26 @@ func IsHorizonInCompute(
 	return isInCompute, nil
 }
 
-func DecodeIsIncomputeEntry(
+func DecodeIsInComputeEntry(
 	entry jetstream.KeyValueEntry,
 ) (bool, error) {
 	if entry.Operation() == jetstream.KeyValueDelete {
 		return false, nil
 	}
 
-	isInCompute, err := strconv.ParseBool(
-		string(entry.Value()),
-	)
-	return isInCompute, err
+	value := string(entry.Value())
+	isInCompute, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf(
+			"could not parse is in compute entry (bool) '%s': %w",
+			value, err,
+		)
+	}
+
+	return isInCompute, nil
 }
 
-func IsKeyDoesntExistsError(err error) bool {
+func IsKeyDoesntExistError(err error) bool {
 	return errors.Is(err, jetstream.ErrKeyNotFound) ||
 		errors.Is(err, jetstream.ErrKeyDeleted)
 }

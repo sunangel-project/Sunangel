@@ -5,10 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/sirupsen/logrus"
+)
+
+const (
+	DEFAULT_ACK_WAIT    = 30 * time.Second
+	DEFAULT_MAX_DELIVER = 10
 )
 
 func SetLogLevel() error {
@@ -85,19 +91,14 @@ func ConnectOrCreateConsumer(
 	name string,
 	conf jetstream.ConsumerConfig,
 ) (jetstream.Consumer, error) {
-	cons, err := stream.Consumer(ctx, name)
+	cons, err := stream.CreateOrUpdateConsumer(ctx, conf)
 	if err != nil {
-		// TODO: check err type
-
-		cons, err = stream.CreateConsumer(ctx, conf)
-		if err != nil {
-			return nil, fmt.Errorf(
-				"could not create consumer '%s' for stream '%s': %w",
-				name,
-				stream.CachedInfo().Config.Name,
-				err,
-			)
-		}
+		return nil, fmt.Errorf(
+			"could not create consumer '%s' for stream '%s': %w",
+			name,
+			stream.CachedInfo().Config.Name,
+			err,
+		)
 	}
 
 	return cons, nil
@@ -123,10 +124,10 @@ func ConnectOrCreateKV(ctx context.Context, js jetstream.JetStream, name string)
 }
 
 func LoggedNak(
-	msg jetstream.Msg,
 	logger *logrus.Entry,
+	msg jetstream.Msg,
 ) {
 	if err := msg.Nak(); err != nil {
-		logger.WithError(err).Error("Could not nak request message")
+		logger.WithError(err).Error("could not nak request message")
 	}
 }
