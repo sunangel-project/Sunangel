@@ -19,6 +19,15 @@ import { useModal } from "vue-final-modal";
 import Popup from "./components/Popup.vue";
 import type { GraphQLError } from "@0no-co/graphql.web";
 
+let client: Client | undefined;
+
+export function getClient(): Client {
+  if (!client) {
+    throw new Error("GraphQL client not set up yet — call setupGraphQLClient() first");
+  }
+  return client;
+}
+
 function displayError(message: string) {
     const { open } = useModal({
         component: Popup,
@@ -92,7 +101,7 @@ export function setupGraphQLClient(): void {
         },
     });
 
-    const client = new Client({
+    client = new Client({
         url: `${httpProtocol}://${apiHost}:${port}/graphql`,
         exchanges: [
             mapExchange({

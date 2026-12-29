@@ -35,14 +35,14 @@ export interface Spot extends Result {
 interface SpotsState {
     loading: boolean;
     spots: Spot[];
-    subscription: UseSubscriptionResponse | undefined;
+    unsubscribe: Function | undefined;
     nextSelectedId: number;
 }
 
 export const spots: SpotsState = reactive({
     loading: false,
     spots: [],
-    subscription: undefined,
+    unsubscribe: undefined,
     nextSelectedId: 1,
 });
 

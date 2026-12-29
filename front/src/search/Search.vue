@@ -24,13 +24,11 @@ import { defineAsyncComponent } from 'vue';
 const Map = defineAsyncComponent(() => import("./components/Map.vue"));
 
 import { setupGraphQLClient, fetchBackendVersions } from "./graphql";
-import { setupSpotsSubscription } from "./searching";
 import { dontShowPrivacyPopupAgain, showPrivacyPopup } from "./state";
 
 setupGraphQLClient();
 
 fetchBackendVersions();
-setupSpotsSubscription();
 
 import PrivacyPopup from "./components/PrivacyPopup.vue";
 if (showPrivacyPopup) {
