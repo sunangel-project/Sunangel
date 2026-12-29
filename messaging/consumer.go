@@ -24,6 +24,17 @@ func ConsumeWithInProgressAcks(
 	return err
 }
 
+func ConsumeWithInProgressAcksSequentially(
+	cons jetstream.Consumer,
+	handleMessage func(*logrus.Entry, jetstream.Msg) error,
+) error {
+	_, err := cons.Consume(func(msg jetstream.Msg) {
+		consumeMessageWithInProgressAcks(cons, handleMessage, msg)
+	})
+
+	return err
+}
+
 func consumeMessageWithInProgressAcks(
 	cons jetstream.Consumer,
 	handleMessage func(*logrus.Entry, jetstream.Msg) error,
