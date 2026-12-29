@@ -54,7 +54,7 @@ func main() {
 
 	logrus.Infof("Setup complete, listening to %s", IN_Q)
 
-	err = messaging.ConsumeWithInProgressAcks(
+	err = messaging.ConsumeWithInProgressAcksSequentially(
 		cons,
 		handleMessageFunc(coms),
 	)
