@@ -204,8 +204,6 @@ func handleMissingHorizon(
 	return nil
 }
 
-// TODO: does this function even make sense?
-// is there a way to let NATS handle this instead?
 func requeueGetRequest(
 	msg jetstream.Msg,
 	key string,
@@ -216,7 +214,9 @@ func requeueGetRequest(
 	if err != nil {
 		return err
 	}
-	defer watch.Stop()
+	defer func() {
+		_ = watch.Stop()
+	}()
 
 	updates := watch.Updates()
 	for nil != <-updates {
