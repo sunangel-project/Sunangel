@@ -56,14 +56,10 @@ pub async fn main() -> Result<(), Error> {
     info!("Listening to NATS for messages in queue '{IN_STREAM}'");
 
     handle_messages(
-        &(jetstream.clone()),
+        &jetstream,
         GROUP,
         messages,
-        Box::new(move |message| {
-            let jetstream = jetstream.clone();
-            let overpass_provider = overpass_provider.clone();
-            Box::pin(async move { handle_message(&jetstream, &overpass_provider, message).await })
-        }),
+        handle_message_fun(&jetstream, &overpass_provider),
     )
     .await;
 
@@ -72,52 +68,53 @@ pub async fn main() -> Result<(), Error> {
 
 const UPPER_SEARCH_AREA_DIAGONAL_LIMIT: u32 = 10_000;
 
-// Event Loop
-async fn handle_message(
+// Event Loop Builder
+fn handle_message_fun(
     jetstream: &Context,
     overpass_provider: &OverpassProvider,
-    message: Message,
-) -> Result<(), async_nats::Error> {
-    let payload = str::from_utf8(&message.payload)?;
+) -> impl AsyncFn(Message) -> anyhow::Result<()> {
+    async |message: Message| {
+        let payload = str::from_utf8(&message.payload)?;
 
-    let in_message: InMessage = serde_json::from_str(payload)?;
-    let query = in_message.search_query;
-    info!("Extracted query {query:?}");
+        let in_message: InMessage = serde_json::from_str(payload)?;
+        let query = in_message.search_query;
+        info!("Extracted query {query:?}");
 
-    let spots = if search_area_short_enough(
-        query.lower_left,
-        query.upper_right,
-        UPPER_SEARCH_AREA_DIAGONAL_LIMIT,
-    ) {
-        find_spots(overpass_provider, &query.lower_left, &query.upper_right).await
-    } else {
-        Err(anyhow!(
-            "search area too big, diagonal was larger than {} meters",
-            UPPER_SEARCH_AREA_DIAGONAL_LIMIT
-        ))
-    }?;
+        let spots = if search_area_short_enough(
+            query.lower_left,
+            query.upper_right,
+            UPPER_SEARCH_AREA_DIAGONAL_LIMIT,
+        ) {
+            find_spots(overpass_provider, &query.lower_left, &query.upper_right).await
+        } else {
+            Err(anyhow!(
+                "search area too big, diagonal was larger than {} meters",
+                UPPER_SEARCH_AREA_DIAGONAL_LIMIT
+            ))
+        }?;
 
-    let total_num = spots.len();
+        let total_num = spots.len();
 
-    if total_num == 0 {
-        return Err(anyhow!("Could not find any spots in this area").into());
+        if total_num == 0 {
+            return Err(anyhow!("Could not find any spots in this area"));
+        }
+
+        info!("Found {total_num} spots");
+
+        let in_value = Value::from_str(payload)?;
+        for (i, spot) in spots.into_iter().enumerate() {
+            jetstream
+                .publish(
+                    format!("{OUT_STREAM}.{OUT_SUBJECT}"),
+                    build_output_payload(spot, i, total_num, &in_value)?
+                        .to_string()
+                        .into(),
+                )
+                .await?;
+        }
+
+        Ok(())
     }
-
-    info!("Found {total_num} spots");
-
-    let in_value = Value::from_str(payload)?;
-    for (i, spot) in spots.into_iter().enumerate() {
-        jetstream
-            .publish(
-                format!("{OUT_STREAM}.{OUT_SUBJECT}"),
-                build_output_payload(spot, i, total_num, &in_value)?
-                    .to_string()
-                    .into(),
-            )
-            .await?;
-    }
-
-    Ok(())
 }
 
 fn build_output_payload(
@@ -125,11 +122,11 @@ fn build_output_payload(
     part_num: usize,
     total_num: usize,
     query_value: &Value,
-) -> Result<Value, async_nats::Error> {
+) -> Result<Value, Error> {
     let mut output = query_value.clone();
     let output_obj = output
         .as_object_mut()
-        .ok_or(anyhow!("query was not an object: {query_value:?}"))?;
+        .with_context(|| format!("query was not an object: {:?}", query_value))?;
 
     output_obj.insert("spot".into(), json!(spot));
     output_obj.insert(

@@ -2,7 +2,7 @@ use anyhow::Error;
 use dotenv::dotenv;
 use log::info;
 use messages_common::handle_messages;
-use sky_service::messaging::{self, handle_message, GROUP};
+use sky_service::messaging::{self, GROUP, handle_message_fun};
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
@@ -15,14 +15,10 @@ async fn main() -> Result<(), Error> {
     let messages = messaging::messages(&jetstream).await;
 
     handle_messages(
-        &(jetstream.clone()),
+        &jetstream,
         GROUP,
         messages,
-        Box::new(move |message| {
-            let jetstream = jetstream.clone();
-            let store = store.clone();
-            Box::pin(async move { handle_message(&jetstream, &message, &store).await })
-        }),
+        handle_message_fun(&jetstream, &store),
     )
     .await;
 

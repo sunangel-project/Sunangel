@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"sync"
 
+	"codeberg.org/energiesandsuch/horizon"
+	"codeberg.org/energiesandsuch/horizon/location"
 	"github.com/joho/godotenv"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/sirupsen/logrus"
-	"codeberg.org/energiesandsuch/horizon"
-	"codeberg.org/energiesandsuch/horizon/location"
 
 	"sunangel/horizon/common"
 	"sunangel/horizon/messages"
@@ -54,18 +54,10 @@ func main() {
 
 	logrus.Infof("Setup complete, listening to %s", IN_Q)
 
-	_, err = cons.Consume(func(msg jetstream.Msg) {
-		logger := logrus.WithField(
-			"request",
-			string(msg.Data()),
-		)
-
-		if err := handleMessage(msg, coms, logger); err != nil {
-			logger = logger.WithError(err)
-			logger.Error("Error while handling message")
-			messaging.LoggedNak(msg, logger)
-		}
-	})
+	err = messaging.ConsumeWithInProgressAcks(
+		cons,
+		handleMessageFunc(coms),
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -78,8 +70,6 @@ func main() {
 
 func setupMessaging(ctx context.Context) (*common.Communications, jetstream.Consumer, error) {
 	nc := messaging.Connect()
-
-	// ctx, cancel := context.WithCancel(context.Background())
 
 	js := messaging.JetStream(nc)
 
@@ -108,6 +98,8 @@ func setupMessaging(ctx context.Context) (*common.Communications, jetstream.Cons
 	consConfig := jetstream.ConsumerConfig{
 		Durable:        GROUP,
 		FilterSubjects: []string{IN_Q},
+		AckWait:        messaging.DEFAULT_ACK_WAIT,
+		MaxDeliver:     messaging.DEFAULT_MAX_DELIVER,
 	}
 	cons, err := messaging.ConnectOrCreateConsumer(ctx, stream, GROUP, consConfig)
 	if err != nil {
@@ -117,41 +109,40 @@ func setupMessaging(ctx context.Context) (*common.Communications, jetstream.Cons
 	return coms, cons, nil
 }
 
-func handleMessage(
-	msg jetstream.Msg,
+func handleMessageFunc(
 	coms *common.Communications,
-	logger *logrus.Entry,
-) error {
-	logger.Trace("Parsing the request")
-	var req messages.HorizonRequest
-	if err := json.Unmarshal(msg.Data(), &req); err != nil {
-		return fmt.Errorf("could not parse request: %w", err)
-	}
-
-	logger = logger.
-		WithFields(logrus.Fields{
-			"request id": req.RequestId,
-			"spot":       req.Spot,
-		})
-	logger.Info("Received request")
-
-	if err := handleRequest(msg, req, coms, logger); err != nil {
-		logger = logger.WithError(err)
-
-		sendError := common.SendError(string(msg.Data()), err, req.RequestId, GROUP, coms)
-		if sendError != nil {
-			logger = logger.WithField("send error", sendError)
-			logger.Errorf("Could not send out error")
-
-			return err
+) func(*logrus.Entry, jetstream.Msg) error {
+	return func(
+		logger *logrus.Entry,
+		msg jetstream.Msg,
+	) error {
+		logger.Trace("Parsing the request")
+		var req messages.HorizonRequest
+		if err := json.Unmarshal(msg.Data(), &req); err != nil {
+			return fmt.Errorf("could not parse request: %w", err)
 		}
 
-		if err := msg.Ack(); err != nil {
-			return err
-		}
-	}
+		logger = logger.
+			WithFields(logrus.Fields{
+				"request id": req.RequestId,
+				"spot":       req.Spot,
+			})
+		logger.Info("Received request")
 
-	return nil
+		if err := handleRequest(msg, req, coms, logger); err != nil {
+			logger = logger.WithError(err)
+
+			sendError := common.SendError(string(msg.Data()), err, req.RequestId, GROUP, coms)
+			if sendError != nil {
+				logger = logger.WithField("send error", sendError)
+				logger.Errorf("Could not send out error")
+
+				return err
+			}
+		}
+
+		return nil
+	}
 }
 
 func handleRequest(
@@ -193,10 +184,6 @@ func handleRequest(
 	logger.Trace("Sending out horizon key")
 	if err := common.ForwardHorizonKey(msg, key, coms); err != nil {
 		return fmt.Errorf("could not send out horizon key: %w", err)
-	}
-
-	if err := msg.Ack(); err != nil {
-		return err
 	}
 
 	return nil

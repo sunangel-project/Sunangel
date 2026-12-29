@@ -29,9 +29,26 @@ func (m *Sunangel) BuildAndTestBackend(
 	// +defaultPath="/"
 	source *dagger.Directory,
 ) error {
+	g := goBuilder()
+
+	err := g.Vet(ctx, source)
+	if err != nil {
+		return err
+	}
+
+	err = g.Test(ctx, source)
+	if err != nil {
+		return err
+	}
+
+	err = g.Lint(ctx, source)
+	if err != nil {
+		return err
+	}
+
 	r := rustBuilder()
 
-	err := r.Check(ctx, source)
+	err = r.Check(ctx, source)
 	if err != nil {
 		return err
 	}

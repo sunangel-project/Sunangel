@@ -21,7 +21,7 @@ const (
 
 	IN_Q = common.REQ_GET_Q
 
-	REQUEUE_SECONDS = 10
+	REQUEUE_DURATION = messaging.DEFAULT_ACK_WAIT / 3
 )
 
 func main() {
@@ -47,15 +47,10 @@ func main() {
 
 	logrus.Infof("Setup complete, listening to %s", IN_Q)
 
-	_, err = cons.Consume(func(msg jetstream.Msg) {
-		logger := logrus.WithField("request", string(msg.Data()))
-
-		if err := handleMessage(msg, coms, logger); err != nil {
-			logger = logger.WithError(err)
-			logger.Error("Error while handling message")
-			messaging.LoggedNak(msg, logger)
-		}
-	})
+	err = messaging.ConsumeWithInProgressAcks(
+		cons,
+		handleMessageFunc(coms),
+	)
 	if err != nil {
 		panic(err)
 	}
@@ -94,8 +89,9 @@ func setupMessaging(ctx context.Context) (*common.Communications, jetstream.Cons
 
 	consConfig := jetstream.ConsumerConfig{
 		Durable:        GROUP,
-		AckWait:        (REQUEUE_SECONDS + 10) * time.Second,
 		FilterSubjects: []string{IN_Q},
+		AckWait:        messaging.DEFAULT_ACK_WAIT,
+		MaxDeliver:     messaging.DEFAULT_MAX_DELIVER,
 	}
 	cons, err := messaging.ConnectOrCreateConsumer(ctx, stream, GROUP, consConfig)
 	if err != nil {
@@ -105,42 +101,36 @@ func setupMessaging(ctx context.Context) (*common.Communications, jetstream.Cons
 	return coms, cons, nil
 }
 
-func handleMessage(
-	msg jetstream.Msg,
-	coms *common.Communications,
-	logger *logrus.Entry,
-) error {
-	logger.Trace("Parsing the request")
-	var req messages.HorizonRequest
-	if err := json.Unmarshal(msg.Data(), &req); err != nil {
-		return fmt.Errorf("could not parse request: %w", err)
-	}
-
-	logger = logrus.
-		WithFields(logrus.Fields{
-			"request id": req.RequestId,
-			"spot":       req.Spot,
-		})
-	logger.Info("Received request")
-
-	err := handleRequest(msg, req, coms, logger)
-	if err != nil {
-		logger = logger.WithError(err)
-
-		sendError := common.SendError(string(msg.Data()), err, req.RequestId, GROUP, coms)
-		if sendError != nil {
-			logger = logger.WithField("send error", sendError)
-			logger.Errorf("Could not send out error")
-
-			return err
+func handleMessageFunc(coms *common.Communications) func(*logrus.Entry, jetstream.Msg) error {
+	return func(logger *logrus.Entry, msg jetstream.Msg) error {
+		logger.Trace("Parsing the request")
+		var req messages.HorizonRequest
+		if err := json.Unmarshal(msg.Data(), &req); err != nil {
+			return fmt.Errorf("could not parse request: %w", err)
 		}
 
-		if err := msg.Ack(); err != nil {
-			return err
-		}
-	}
+		logger = logrus.
+			WithFields(logrus.Fields{
+				"request id": req.RequestId,
+				"spot":       req.Spot,
+			})
+		logger.Info("Received request")
 
-	return nil
+		err := handleRequest(msg, req, coms, logger)
+		if err != nil {
+			logger = logger.WithError(err)
+
+			sendError := common.SendError(string(msg.Data()), err, req.RequestId, GROUP, coms)
+			if sendError != nil {
+				logger = logger.WithField("send error", sendError)
+				logger.Errorf("Could not send out error")
+
+				return err
+			}
+		}
+
+		return nil
+	}
 }
 
 func handleRequest(
@@ -153,24 +143,26 @@ func handleRequest(
 	logger = logger.WithField("horizon key", key)
 
 	logger.Trace("Checking for horizon key in cache")
-	if _, err := coms.KvHor.Get(coms.Ctx, key); err != nil {
-		logger.WithError(err).Trace("Received error when checking for key in key value store")
-		if !common.IsKeyDoesntExistsError(err) {
+	_, err := coms.KvHor.Get(coms.Ctx, key)
+	if err != nil {
+		logger.
+			WithError(err).
+			Trace("Received error when checking for key in key value store")
+
+		if !common.IsKeyDoesntExistError(err) {
 			return fmt.Errorf("received unexpected error when checking whether horizon is being computed: %w", err)
 		}
 
 		if err := handleMissingHorizon(msg, req.RequestId, key, coms, logger); err != nil {
 			return fmt.Errorf("error while handling the missing horizon: %w", err)
 		}
-	} else {
-		logger.Trace("Horizon exists in cache, forwarding horizon key")
-		if err := common.ForwardHorizonKey(msg, key, coms); err != nil {
-			return fmt.Errorf("could not forward horizon key: %w", err)
-		}
 
-		if err := msg.Ack(); err != nil {
-			return err
-		}
+		return nil
+	}
+
+	logger.Trace("Horizon exists in cache, forwarding horizon key")
+	if err := common.ForwardHorizonKey(msg, key, coms); err != nil {
+		return fmt.Errorf("could not forward horizon key: %w", err)
 	}
 
 	return nil
@@ -190,7 +182,9 @@ func handleMissingHorizon(
 
 	if isInCompute {
 		logger.Trace("The horizon is already being computed")
-		go requeueGetRequestAndLog(msg, requestId, key, coms, logger)
+		if err := requeueGetRequest(msg, key, coms, logger); err != nil {
+			return fmt.Errorf("could not requeue the get request: %w", err)
+		}
 	} else {
 		logger.Trace("The horizon is not being computed yet, marking as in compute")
 		if err := common.SetHorizonInCompute(key, true, coms); err != nil {
@@ -203,38 +197,11 @@ func handleMissingHorizon(
 			common.REQ_COMP_Q,
 			msg.Data(),
 		); err != nil {
-			return err
-		}
-
-		if err := msg.Ack(); err != nil {
-			return err
+			return fmt.Errorf("could not send request to compute horizon: %w", err)
 		}
 	}
+
 	return nil
-}
-
-func requeueGetRequestAndLog(
-	msg jetstream.Msg,
-	requestId string,
-	key string,
-	coms *common.Communications,
-	logger *logrus.Entry,
-) {
-	if err := requeueGetRequest(msg, key, coms, logger); err != nil {
-		logger.WithError(err).Error("Error while handling message")
-
-		if sendErr := common.SendError(
-			string(msg.Data()),
-			err,
-			requestId,
-			GROUP,
-			coms,
-		); sendErr != nil {
-			logger.WithError(sendErr).Errorf("Could not send out error '%s'", err)
-		}
-
-		messaging.LoggedNak(msg, logger)
-	}
 }
 
 func requeueGetRequest(
@@ -247,19 +214,22 @@ func requeueGetRequest(
 	if err != nil {
 		return err
 	}
+	defer func() {
+		_ = watch.Stop()
+	}()
 
 	updates := watch.Updates()
 	for nil != <-updates {
 	} // nil signals the end of historical data
 	// https://pkg.go.dev/github.com/nats-io/nats.go/jetstream#readme-watching-for-changes-on-a-bucket
 
-	timer := time.NewTimer(REQUEUE_SECONDS * time.Second)
+	timer := time.NewTimer(REQUEUE_DURATION)
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-timer.C:
-			messaging.LoggedNak(msg, logger)
-			return nil
+			return fmt.Errorf("timed out while waiting for kv values")
 		case update := <-updates:
 			if nil == update {
 				logger.Warn("Received nil update in waiting loop. This should not happen, please review")
@@ -268,7 +238,7 @@ func requeueGetRequest(
 
 			logger = logger.WithField("update", update)
 			logger.Trace("Received update")
-			isInCompute, err := common.DecodeIsIncomputeEntry(update)
+			isInCompute, err := common.DecodeIsInComputeEntry(update)
 			if err != nil {
 				return err
 			}
@@ -283,7 +253,7 @@ func requeueGetRequest(
 				return fmt.Errorf("could not send out the horizon key: %w", err)
 			}
 
-			return msg.Ack()
+			return nil
 		}
 	}
 }

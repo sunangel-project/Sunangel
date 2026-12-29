@@ -8,37 +8,37 @@
     {
       "name": "alpine",
       "source": "codeberg.org/clouds666/daggerverse/alpine@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "bun",
       "source": "codeberg.org/clouds666/daggerverse/bun@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "git-pages",
       "source": "codeberg.org/clouds666/daggerverse/git-pages@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "go",
       "source": "codeberg.org/clouds666/daggerverse/go@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "merge-dirs",
       "source": "codeberg.org/clouds666/daggerverse/merge-dirs@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "rust",
       "source": "codeberg.org/clouds666/daggerverse/rust@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "ssh",
       "source": "codeberg.org/clouds666/daggerverse/ssh@latest",
-      "pin": "1de403137eb9ad283d62e1e588b6a1caff688ae2"
+      "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     }
   ],
   "source": "pipelines",
