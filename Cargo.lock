@@ -1874,7 +1874,7 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 [[package]]
 name = "osm-xml"
 version = "0.6.2"
-source = "git+https://codeberg.org/energiesandsuch/osm-xml?tag=v0.6.1#943ffd2e48dcf882ae617b1af8b1f2108dfc5003"
+source = "git+https://github.com/energiesandsuch/osm-xml?tag=v0.6.1#943ffd2e48dcf882ae617b1af8b1f2108dfc5003"
 dependencies = [
  "xml-rs",
 ]

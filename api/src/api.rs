@@ -8,7 +8,8 @@ use std::collections::HashSet;
 use std::{pin::Pin, str};
 
 use async_nats::jetstream::{self, Message};
-use juniper::{graphql_object, graphql_subscription, graphql_value, EmptyMutation, FieldError};
+use juniper::{EmptyMutation, FieldError, graphql_object, graphql_subscription, graphql_value};
+use serde_json::Error;
 use uuid::Uuid;
 
 use crate::messaging;
@@ -187,8 +188,8 @@ fn transform_spot_message(
     received_ids: &mut HashSet<u32>,
 ) -> Result<(SpotsSuccess, bool), FieldError> {
     let payload_str = str::from_utf8(&message.payload)?;
-    let res_response: Result<SearchResponse, serde_json::Error> = serde_json::from_str(payload_str);
-    let err_response: Result<SearchError, serde_json::Error> = serde_json::from_str(payload_str);
+    let res_response: Result<SearchResponse, Error> = serde_json::from_str(payload_str);
+    let err_response: Result<SearchError, Error> = serde_json::from_str(payload_str);
 
     match (res_response, err_response) {
         (Ok(response), _) => {
@@ -204,7 +205,7 @@ fn transform_spot_message(
                     received_ids.insert(id);
                 }
             }
-            let duplicate = received_ids.remove(&response.part.id);
+            let duplicate = !received_ids.remove(&response.part.id);
             if duplicate {
                 // TODO: send out error that duplicate value was received
             }

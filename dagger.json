@@ -7,37 +7,37 @@
   "dependencies": [
     {
       "name": "alpine",
-      "source": "codeberg.org/clouds666/daggerverse/alpine@latest",
+      "source": "github.com/cloudsftp/daggerverse/alpine@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "bun",
-      "source": "codeberg.org/clouds666/daggerverse/bun@latest",
+      "source": "github.com/cloudsftp/daggerverse/bun@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "git-pages",
-      "source": "codeberg.org/clouds666/daggerverse/git-pages@latest",
+      "source": "github.com/cloudsftp/daggerverse/git-pages@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "go",
-      "source": "codeberg.org/clouds666/daggerverse/go@latest",
+      "source": "github.com/cloudsftp/daggerverse/go@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "merge-dirs",
-      "source": "codeberg.org/clouds666/daggerverse/merge-dirs@latest",
+      "source": "github.com/cloudsftp/daggerverse/merge-dirs@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "rust",
-      "source": "codeberg.org/clouds666/daggerverse/rust@latest",
+      "source": "github.com/cloudsftp/daggerverse/rust@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     },
     {
       "name": "ssh",
-      "source": "codeberg.org/clouds666/daggerverse/ssh@latest",
+      "source": "github.com/cloudsftp/daggerverse/ssh@latest",
       "pin": "dfe5951a39e223783f5c51a7b507d8d3a73617cd"
     }
   ],

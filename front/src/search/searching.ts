@@ -1,21 +1,9 @@
-import { gql, useSubscription } from "@urql/vue";
+import { gql, type OperationResult } from "@urql/vue";
 import { v4 as uuidv4 } from "uuid";
 import { time, spots, type Spot, type Result, searchArea } from "./state";
+import { getClient } from "./graphql";
 
-export function search() {
-  if (spots.loading) {
-    return;
-  }
-  spots.loading = true;
-
-  time.time = new Date().toISOString();
-
-  spots.spots = [];
-  spots.subscription?.executeSubscription();
-}
-
-export function setupSpotsSubscription() {
-  let horizonEventsCollectionQuery = `
+const horizonEventsCollectionQuery = `
 rise {
   time
   altitude
@@ -27,7 +15,7 @@ set {
   azimuth
 }
 `;
-  let query = gql`
+const spotsSubscriptionQuery = gql`
 subscription spot(
   $time: DateTime!, $timezone: TimeZone!,
   $lowerLeft: LocationIn!, $upperRight: LocationIn!,
@@ -56,29 +44,43 @@ subscription spot(
 }
 `;
 
-  spots.subscription = useSubscription(
-    {
-      query: query,
-      variables: () => ({
-        ...searchArea,
-        ...time,
-      }),
-      pause: true,
-    },
-    (_, result) => {
-      if (typeof result === "object" && result.spots != null) {
-        // TODO: type safety!
-        const spot = spotFromResult(result.spots.spot);
-        spots.spots.push(spot);
+export function search() {
+  if (spots.loading) {
+    return;
+  }
+  spots.loading = true;
 
-        if (result.spots.status === "FINISHED") {
-          spots.loading = false;
-        }
-      } else {
-        console.log("response was of unexpected type: ", result);
-      }
+  time.time = new Date().toISOString();
+
+  spots.spots = [];
+  let { unsubscribe } = getClient().subscription(
+    spotsSubscriptionQuery,
+    {
+      ...searchArea,
+      ...time,
     },
-  );
+  ).subscribe(processSubscriptionResult);
+
+  spots.unsubscribe = unsubscribe
+}
+
+function processSubscriptionResult(result: OperationResult) {
+  const resultSpots = result.data?.spots
+
+  if (resultSpots == null) {
+    console.log("response does not contain data.spots: ", result);
+    return
+  }
+
+  const spot = spotFromResult(resultSpots.spot);
+  spots.spots.push(spot);
+
+  if (resultSpots.status === "FINISHED") {
+    spots.loading = false;
+    if (spots.unsubscribe) {
+      spots.unsubscribe();
+    }
+  }
 }
 
 function spotFromResult(result: Result): Spot {
